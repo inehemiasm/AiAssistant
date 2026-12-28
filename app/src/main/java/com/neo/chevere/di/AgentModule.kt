@@ -248,7 +248,10 @@ abstract class AgentModule {
 
         @Provides
         @IntoSet
-        fun provideMcpTool(@ApplicationContext context: Context): AgentTool = com.neo.chevere.data.agent.tools.McpTool(context)
+        fun provideMcpTool(
+            @ApplicationContext context: Context,
+            mcpServerRepository: com.neo.chevere.domain.McpServerRepository
+        ): AgentTool = com.neo.chevere.data.agent.tools.McpTool(context, mcpServerRepository)
 
         @Provides
         @IntoSet

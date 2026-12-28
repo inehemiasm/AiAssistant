@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sensors
@@ -80,7 +81,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onBackClick: () -> Unit,
     onBenchmarkClick: () -> Unit,
-    onRadarClick: () -> Unit
+    onRadarClick: () -> Unit,
+    onMcpServersClick: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -97,7 +99,8 @@ fun SettingsScreen(
         onIntent = { viewModel.onIntent(it) },
         onBackClick = onBackClick,
         onBenchmarkClick = onBenchmarkClick,
-        onRadarClick = onRadarClick
+        onRadarClick = onRadarClick,
+        onMcpServersClick = onMcpServersClick
     )
 }
 
@@ -108,7 +111,8 @@ fun SettingsContent(
     onIntent: (SettingsIntent) -> Unit,
     onBackClick: () -> Unit,
     onBenchmarkClick: () -> Unit,
-    onRadarClick: () -> Unit
+    onRadarClick: () -> Unit,
+    onMcpServersClick: () -> Unit = {}
 ) {
     val textResources = LocalResources.current
     val viewModel = remember(onIntent) {
@@ -331,6 +335,53 @@ fun SettingsContent(
                                 )
                                 Text(
                                     stringResource(R.string.benchmark_explanation),
+                                    style = Typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.1f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            hapticView.performChevereHaptic(ChevereHaptic.Selection)
+                            onMcpServersClick()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Hub,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.mcp_servers_title),
+                                    style = Typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    stringResource(R.string.mcp_servers_settings_subtitle),
                                     style = Typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -62,6 +62,7 @@ class ChatRepositoryImplTest {
     private lateinit var chatRequestRouter: ChatRequestRouter
     private val ambientLightRepository = mock<com.neo.chevere.domain.AmbientLightRepository>()
     private val ambientSoundRepository = mock<com.neo.chevere.domain.AmbientSoundRepository>()
+    private val mcpServerRepository = mock<com.neo.chevere.domain.McpServerRepository>()
     private lateinit var repository: ChatRepositoryImpl
 
     @Before
@@ -81,6 +82,9 @@ class ChatRepositoryImplTest {
             on { agentState } doReturn MutableStateFlow(AgentState.Idle)
             on { activePartialResponse } doReturn agentPartialResponseFlow
         }
+        kotlinx.coroutines.runBlocking {
+            whenever(mcpServerRepository.getEnabledServers()).doReturn(emptyList())
+        }
 
         repository = ChatRepositoryImpl(
             context = context,
@@ -99,6 +103,7 @@ class ChatRepositoryImplTest {
                 override val main = testDispatcher
                 override val default = testDispatcher
             },
+            mcpServerRepository = mcpServerRepository,
             ambientSoundRepository = ambientSoundRepository
         )
     }
@@ -110,7 +115,7 @@ class ChatRepositoryImplTest {
         assertTrue(answer.contains("125.5 lux"))
         assertTrue(answer.contains("at your phone"))
         verify(inferenceManager, never()).generateStream(any())
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
     }
 
     @Test
@@ -127,7 +132,7 @@ class ChatRepositoryImplTest {
         val result = repository.sendMessage("Listen to the background sound using the mic", null)
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is com.neo.chevere.domain.MicPermissionException)
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
     }
 
     @Test
@@ -139,7 +144,7 @@ class ChatRepositoryImplTest {
         assertTrue(answer.contains("42 dB SPL"))
         assertTrue(answer.contains("quiet, library level"))
         verify(inferenceManager, never()).generateStream(any())
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
     }
 
     @Test
@@ -165,8 +170,16 @@ class ChatRepositoryImplTest {
     fun checklistResult_isDecodedAtRepositoryBoundaryAndMemoryKeepsReadableText() = runTest(testDispatcher) {
         val prompt = "list my tasks"
         val payload = com.neo.chevere.data.agent.ui.AgentUiEnvelope.checklist("Current tasks: Buy milk", listOf(7))
-        whenever(agentOrchestrator.processUserRequest(prompt, null, null, RoutingCategory.TASK_REGISTRY))
-            .doReturn(Result.success(payload))
+        whenever(
+            agentOrchestrator.processUserRequest(
+                prompt,
+                null,
+                null,
+                RoutingCategory.TASK_REGISTRY,
+                setOf(RoutingCategory.TASK_REGISTRY),
+                emptyList()
+            )
+        ).doReturn(Result.success(payload))
         val response = repository.sendMessage(prompt).getOrThrow()
         assertEquals("Current tasks: Buy milk", response.text)
         assertEquals(listOf(7), (response.agentUiContent as com.neo.chevere.domain.AgentUiContent.TaskChecklist).taskIds)
@@ -205,7 +218,7 @@ class ChatRepositoryImplTest {
 
         verify(inferenceManager, never()).generate(any())
         verify(inferenceManager, never()).generateStream(any())
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
         assertTrue(result.isSuccess)
         assertTrue(result.getOrThrow().text.contains("Image generation is not available in this build."))
         assertTrue(result.getOrNull()?.text?.contains("weather") == true)
@@ -218,7 +231,7 @@ class ChatRepositoryImplTest {
 
         verify(inferenceManager, never()).generate(any())
         verify(inferenceManager, never()).generateStream(any())
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
         assertTrue(result.isSuccess)
         val response = result.getOrThrow().text
         assertTrue(response.contains("Image generation is not available in this build."))
@@ -234,14 +247,64 @@ class ChatRepositoryImplTest {
                 prompt,
                 null,
                 null,
-                RoutingCategory.LIVE_INFORMATION
+                RoutingCategory.LIVE_INFORMATION,
+                setOf(RoutingCategory.LIVE_INFORMATION),
+                emptyList()
             )
         ).doReturn(Result.success("sunny"))
 
         val result = repository.sendMessage(prompt, null)
 
-        verify(agentOrchestrator).processUserRequest(prompt, null, null, RoutingCategory.LIVE_INFORMATION)
+        verify(agentOrchestrator).processUserRequest(
+            prompt,
+            null,
+            null,
+            RoutingCategory.LIVE_INFORMATION,
+            setOf(RoutingCategory.LIVE_INFORMATION),
+            emptyList()
+        )
         assertEquals("sunny", result.getOrNull()?.text)
+    }
+
+    @Test
+    fun sendMessage_crossCategoryWithSavedMcpServerPassesCategoriesAndServers() = runTest(testDispatcher) {
+        val server = com.neo.chevere.domain.McpServerConfig(
+            id = "srv-gh",
+            name = "GitHub",
+            endpointUrl = "https://api.githubcopilot.com/mcp/",
+            authType = com.neo.chevere.domain.McpAuthType.BEARER_TOKEN,
+            authHeaderName = "Authorization",
+            hasCredential = true,
+            enabled = true,
+            createdAt = 1L,
+            updatedAt = 1L
+        )
+        whenever(mcpServerRepository.getEnabledServers()).doReturn(listOf(server))
+
+        val prompt = "Check GitHub and add a task to review PRs"
+        val expectedCategories = setOf(RoutingCategory.MCP, RoutingCategory.TASK_REGISTRY)
+        whenever(
+            agentOrchestrator.processUserRequest(
+                prompt,
+                null,
+                null,
+                RoutingCategory.MCP,
+                expectedCategories,
+                listOf(server)
+            )
+        ).doReturn(Result.success("done"))
+
+        val result = repository.sendMessage(prompt, null)
+
+        verify(agentOrchestrator).processUserRequest(
+            prompt,
+            null,
+            null,
+            RoutingCategory.MCP,
+            expectedCategories,
+            listOf(server)
+        )
+        assertEquals("done", result.getOrNull()?.text)
     }
 
     @Test
@@ -288,13 +351,22 @@ class ChatRepositoryImplTest {
                 prompt,
                 null,
                 null,
-                RoutingCategory.IMAGE_GENERATION
+                RoutingCategory.IMAGE_GENERATION,
+                setOf(RoutingCategory.IMAGE_GENERATION),
+                emptyList()
             )
         ).doReturn(Result.success("created"))
 
         val result = repository.sendMessage(prompt, null)
 
-        verify(agentOrchestrator).processUserRequest(prompt, null, null, RoutingCategory.IMAGE_GENERATION)
+        verify(agentOrchestrator).processUserRequest(
+            prompt,
+            null,
+            null,
+            RoutingCategory.IMAGE_GENERATION,
+            setOf(RoutingCategory.IMAGE_GENERATION),
+            emptyList()
+        )
         assertEquals("created", result.getOrNull()?.text)
     }
 
@@ -307,7 +379,7 @@ class ChatRepositoryImplTest {
 
         val result = repository.sendMessage(prompt, mockUri)
 
-        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any())
+        verify(agentOrchestrator, never()).processUserRequest(any(), any(), any(), any(), any(), any())
         verify(inferenceManager).generateStream(argThat {
             imageUri == mockUri &&
                     this.prompt.contains("attached image") &&

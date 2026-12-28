@@ -323,4 +323,65 @@ class AgentOrchestratorTest {
         assertEquals("I have successfully deleted file.txt.", confirmResult.getOrNull())
         assertTrue(confirmCalled)
     }
+
+    @Test
+    fun crossCategoryRequest_chainsToolsAcrossCategoriesAndRejectsOtherTools() = runTest {
+        val categories = setOf(
+            com.neo.chevere.data.chat.RoutingCategory.LIVE_INFORMATION,
+            com.neo.chevere.data.chat.RoutingCategory.TASK_REGISTRY
+        )
+        val mockTaskTool = mock<AgentTool> {
+            on { name } doReturn "task_registry"
+            on { description } doReturn "Manages tasks"
+            on { inputSchema } doReturn "action: string"
+        }
+        whenever(mockToolRegistry.getTool("task_registry")).doReturn(mockTaskTool)
+        whenever(mockToolRegistry.allowedToolNames(categories)).doReturn(
+            setOf("get_weather", "task_registry", "extract_tasks")
+        )
+        whenever(mockToolRegistry.getToolsSystemPrompt(categories, emptyList()))
+            .doReturn("Weather and Tasks prompt")
+
+        whenever(mockWeatherTool.execute(any())).doReturn(ToolResult.Success("Seattle: 52F Rainy"))
+        whenever(mockTaskTool.execute(any())).doReturn(ToolResult.Success("Task added: buy umbrella"))
+
+        var pass = 0
+        whenever(mockInferenceManager.generateStream(any())).doAnswer { invocation ->
+            val prompt = (invocation.arguments[0] as InferenceRequest).prompt
+            assertTrue(prompt.contains("Weather and Tasks prompt"))
+            pass++
+            flowOf(
+                InferenceResult.Success(
+                    when (pass) {
+                        1 -> "[TOOL_CALL: get_weather, location=Seattle]"
+                        2 -> "[TOOL_CALL: delete_file, path=secret.txt]"
+                        3 -> {
+                            assertTrue(prompt.contains("OBSERVATION from get_weather: Seattle: 52F Rainy"))
+                            assertTrue(prompt.contains("Tool 'delete_file' is not allowed for this request."))
+                            "[TOOL_CALL: task_registry, action=create, title=\"buy umbrella\"]"
+                        }
+                        else -> {
+                            assertTrue(prompt.contains("OBSERVATION from task_registry: Task added: buy umbrella"))
+                            "It is rainy (52F) in Seattle, and I added 'buy umbrella' to your tasks."
+                        }
+                    }
+                )
+            )
+        }
+
+        val result = orchestrator.processUserRequest(
+            prompt = "Check the weather in Seattle and add buy umbrella to my tasks",
+            routingCategory = com.neo.chevere.data.chat.RoutingCategory.LIVE_INFORMATION,
+            routingCategories = categories
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            "It is rainy (52F) in Seattle, and I added 'buy umbrella' to your tasks.",
+            result.getOrNull()
+        )
+        org.mockito.kotlin.verify(mockWeatherTool, org.mockito.kotlin.times(1)).execute(any())
+        org.mockito.kotlin.verify(mockTaskTool, org.mockito.kotlin.times(1)).execute(any())
+        org.mockito.kotlin.verify(mockConfirmationTool, org.mockito.kotlin.never()).execute(any())
+    }
 }

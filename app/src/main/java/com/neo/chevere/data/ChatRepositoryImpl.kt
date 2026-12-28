@@ -84,6 +84,7 @@ class ChatRepositoryImpl @Inject constructor(
     private val conversationContextManager: ConversationContextManager,
     private val chatRequestRouter: ChatRequestRouter,
     private val dispatcherProvider: DispatcherProvider,
+    private val mcpServerRepository: com.neo.chevere.domain.McpServerRepository,
     private val ambientSoundRepository: AmbientSoundRepository = AndroidAmbientSoundRepository(context)
 ) : ChatRepository {
 
@@ -200,8 +201,18 @@ class ChatRepositoryImpl @Inject constructor(
             }
         }
 
-        val routingCategory = chatRequestRouter.classifyRequest(prompt)
-        if (imageUri != null || routingCategory == com.neo.chevere.data.chat.RoutingCategory.DIRECT_CHAT) {
+        val savedMcpServers = try {
+            mcpServerRepository.getEnabledServers()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val routingCategories = chatRequestRouter.classifyCategories(
+            prompt,
+            savedMcpServers.map { it.name }.toSet()
+        )
+        if (imageUri != null || routingCategories.isEmpty()) {
             return generateDirectChatResponse(prompt, imageUri)
         }
 
@@ -212,7 +223,13 @@ class ChatRepositoryImpl @Inject constructor(
             prompt = prompt,
             imageUri = imageUri,
             conversationContext = conversationContext,
-            routingCategory = routingCategory
+            routingCategory = routingCategories.first(),
+            routingCategories = routingCategories,
+            savedMcpServers = if (com.neo.chevere.data.chat.RoutingCategory.MCP in routingCategories) {
+                savedMcpServers
+            } else {
+                emptyList()
+            }
         )
         responseUsage = agentOrchestrator.runUsage
         responseEvidence = agentOrchestrator.documentEvidence
