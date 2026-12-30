@@ -18,6 +18,7 @@ import com.neo.chevere.data.agent.tools.LaunchAppTool
 import com.neo.chevere.data.agent.tools.ListAppsTool
 import com.neo.chevere.data.agent.tools.ListModelsTool
 import com.neo.chevere.data.agent.tools.LocalDocumentRagTool
+import com.neo.chevere.data.agent.tools.McpTool
 import com.neo.chevere.data.agent.tools.OpenAppTool
 import com.neo.chevere.data.agent.tools.OpenDeepLinkTool
 import com.neo.chevere.data.agent.tools.OpenMapsTool
@@ -116,7 +117,8 @@ class ToolRegistryTest {
             LocalDocumentRagTool(mockContext, mockDocumentChunkDao),
             QueryCalendarTool(mockContext),
             AlarmTimerTool(mockAppActionExecutor, mockContext),
-            AnalyzeImageTool(mockInferenceManager)
+            AnalyzeImageTool(mockInferenceManager),
+            McpTool(mockContext)
         )
     }
 
@@ -221,6 +223,50 @@ class ToolRegistryTest {
         assertEquals(setOf("get_weather"), registry.allowedToolNames(RoutingCategory.LIVE_INFORMATION))
         assertTrue(registry.allowedToolNames(RoutingCategory.DIRECT_CHAT).isEmpty())
         assertEquals(setOf("mcp"), registry.allowedToolNames(RoutingCategory.MCP))
+    }
+
+    @Test
+    fun allowedToolNames_multiCategoryCombinesToolsAndExcludesInvoices() {
+        val registry = ToolRegistry(productionTools)
+        val allowed = registry.allowedToolNames(
+            setOf(RoutingCategory.LIVE_INFORMATION, RoutingCategory.TASK_REGISTRY)
+        )
+        assertTrue("get_weather" in allowed)
+        assertTrue("task_registry" in allowed)
+        assertTrue("extract_tasks" in allowed)
+        assertTrue("invoice_registry" !in allowed)
+    }
+
+    @Test
+    fun systemPrompt_withSavedMcpServers_advertisesNamesWithoutSecrets() {
+        val registry = ToolRegistry(productionTools)
+        val savedServers = listOf(
+            com.neo.chevere.domain.McpServerConfig(
+                id = "srv-1",
+                name = "GitHub",
+                endpointUrl = "https://api.githubcopilot.com/mcp/",
+                authType = com.neo.chevere.domain.McpAuthType.BEARER_TOKEN,
+                authHeaderName = "Authorization",
+                hasCredential = true,
+                enabled = true,
+                createdAt = 1L,
+                updatedAt = 1L
+            )
+        )
+
+        val singleCategoryPrompt = registry.getToolsSystemPrompt(setOf(RoutingCategory.MCP), savedServers)
+        assertTrue(singleCategoryPrompt.contains("Saved MCP servers (pass server=<name>):"))
+        assertTrue(singleCategoryPrompt.contains("GitHub (api.githubcopilot.com, auth=BEARER_TOKEN)"))
+        assertTrue(!singleCategoryPrompt.contains("This request spans multiple tool categories"))
+
+        val multiCategoryPrompt = registry.getToolsSystemPrompt(
+            setOf(RoutingCategory.LIVE_INFORMATION, RoutingCategory.TASK_REGISTRY),
+            savedServers
+        )
+        assertTrue(multiCategoryPrompt.contains("get_weather"))
+        assertTrue(multiCategoryPrompt.contains("task_registry"))
+        assertTrue(multiCategoryPrompt.contains("This request spans multiple tool categories"))
+        assertTrue(!multiCategoryPrompt.contains("GitHub"))
     }
 
 }

@@ -1,6 +1,9 @@
 name: Firebase App Distribution
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch: # Allows manual trigger
 
 permissions:
@@ -8,7 +11,7 @@ permissions:
 
 concurrency:
   group: firebase-distribution-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:

@@ -36,6 +36,9 @@ sealed interface Route {
 
     @Serializable
     data class SensorRadar(val mode: String = "all") : Route
+
+    @Serializable
+    data object McpServers : Route
 }
 
 enum class TopLevelDestination(

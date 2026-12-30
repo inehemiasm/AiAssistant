@@ -15,6 +15,7 @@ import com.neo.chevere.ui.marketplace.details.ModelDetailsScreen
 import com.neo.chevere.ui.radar.SensorsRadarScreen
 import com.neo.chevere.ui.settings.BenchmarkScreen
 import com.neo.chevere.ui.settings.SettingsScreen
+import com.neo.chevere.ui.settings.mcp.McpServersScreen
 import com.neo.chevere.ui.tasks.TasksScreen
 
 @Composable
@@ -41,7 +42,8 @@ fun ChevereNavHost(
             SettingsScreen(
                 onBackClick = { navController.popBackStack() },
                 onBenchmarkClick = { navController.navigate(Route.Benchmark) },
-                onRadarClick = { navController.navigate(Route.SensorRadar(mode = "all")) }
+                onRadarClick = { navController.navigate(Route.SensorRadar(mode = "all")) },
+                onMcpServersClick = { navController.navigate(Route.McpServers) }
             )
         }
 
@@ -85,6 +87,12 @@ fun ChevereNavHost(
             )
         ) {
             SensorsRadarScreen(
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable<Route.McpServers> {
+            McpServersScreen(
                 onBackClick = { navController.popBackStack() }
             )
         }

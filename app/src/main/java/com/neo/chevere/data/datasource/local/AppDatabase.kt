@@ -12,9 +12,10 @@ import androidx.room.TypeConverters
         DocumentChunkEntity::class,
         ConversationSessionEntity::class,
         ConversationMessageEntity::class,
-        InvoiceEntity::class
+        InvoiceEntity::class,
+        McpServerEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(DatabaseConverters::class)
@@ -25,4 +26,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun invoiceDao(): InvoiceDao
     abstract fun documentChunkDao(): DocumentChunkDao
     abstract fun conversationHistoryDao(): ConversationHistoryDao
+    abstract fun mcpServerDao(): McpServerDao
 }

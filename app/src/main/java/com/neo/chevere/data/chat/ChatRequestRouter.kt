@@ -57,6 +57,52 @@ class ChatRequestRouter @Inject constructor() {
         }
     }
 
+    fun classifyCategories(
+        prompt: String,
+        savedMcpServerNames: Set<String> = emptySet()
+    ): Set<RoutingCategory> {
+        val normalized = prompt.normalized()
+        if (normalized.isBlank() || isCapabilityOnlyQuestion(normalized)) {
+            return emptySet()
+        }
+
+        val categories = LinkedHashSet<RoutingCategory>()
+        if (normalized.startsWith("/mcp") ||
+            Regex("""\bmcp\b""").containsMatchIn(normalized) ||
+            savedMcpServerNames.any { name ->
+                val cleanName = name.trim().lowercase(Locale.ROOT)
+                cleanName.length >= 2 && normalized.hasWordBoundaryMatch(cleanName)
+            }
+        ) {
+            categories.add(RoutingCategory.MCP)
+        }
+        if (normalized.startsWith("/docs") ||
+            listOf("my documents", "my files", "indexed documents", "document search", "mis documentos", "document_rag")
+                .any { it in normalized }
+        ) {
+            categories.add(RoutingCategory.DOCUMENTS)
+        }
+        if (looksLikeImageGenerationRequest(normalized)) {
+            categories.add(RoutingCategory.IMAGE_GENERATION)
+        }
+        if (looksLikeSensorsRequest(normalized)) {
+            categories.add(RoutingCategory.SENSORS)
+        }
+        if (looksLikeLiveInformationRequest(normalized)) {
+            categories.add(RoutingCategory.LIVE_INFORMATION)
+        }
+        if (looksLikeDeviceActionRequest(normalized)) {
+            categories.add(RoutingCategory.DEVICE_ACTION)
+        }
+        if (looksLikeModelManagementRequest(normalized)) {
+            categories.add(RoutingCategory.MODEL_MANAGEMENT)
+        }
+        if (looksLikeTaskRegistryRequest(normalized)) {
+            categories.add(RoutingCategory.TASK_REGISTRY)
+        }
+        return categories
+    }
+
     private fun looksLikeInvoiceRequest(text: String): Boolean {
         return text.contains("invoice") || text.contains("receipt") || text.contains("bill") ||
                 text.contains("invoices") || text.contains("receipts") || text.contains("bills")
@@ -246,7 +292,7 @@ class ChatRequestRouter @Inject constructor() {
     private fun String.normalized(): String = lowercase(Locale.ROOT).trim()
 
     private fun String.hasWordBoundaryMatch(word: String): Boolean =
-        startsWith("$word ") || " $word " in this
+        Regex("""(?<!\w)${Regex.escape(word)}(?!\w)""").containsMatchIn(this)
 
     private companion object {
         const val DIRECT_CHAT_CAPABILITY_CONTEXT =

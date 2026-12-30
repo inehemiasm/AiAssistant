@@ -11,8 +11,13 @@ import com.neo.chevere.data.datasource.local.SearchCacheDao
 import com.neo.chevere.data.datasource.local.TaskDao
 import com.neo.chevere.data.datasource.local.InvoiceDao
 import com.neo.chevere.data.datasource.local.DocumentChunkDao
+import com.neo.chevere.data.datasource.local.McpServerDao
+import com.neo.chevere.data.mcp.AndroidKeystoreMcpCredentialStore
+import com.neo.chevere.data.mcp.LocalMcpServerRepository
+import com.neo.chevere.data.mcp.McpCredentialStore
 import com.neo.chevere.domain.ChatHistoryRepository
 import com.neo.chevere.domain.InstalledModelRegistry
+import com.neo.chevere.domain.McpServerRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -66,6 +71,11 @@ object DatabaseModule {
     fun provideConversationHistoryDao(database: AppDatabase): ConversationHistoryDao {
         return database.conversationHistoryDao()
     }
+
+    @Provides
+    fun provideMcpServerDao(database: AppDatabase): McpServerDao {
+        return database.mcpServerDao()
+    }
 }
 
 @Module
@@ -82,4 +92,16 @@ abstract class RepositoryModule {
     abstract fun bindChatHistoryRepository(
         impl: ChatHistoryRepositoryImpl
     ): ChatHistoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMcpCredentialStore(
+        impl: AndroidKeystoreMcpCredentialStore
+    ): McpCredentialStore
+
+    @Binds
+    @Singleton
+    abstract fun bindMcpServerRepository(
+        impl: LocalMcpServerRepository
+    ): McpServerRepository
 }

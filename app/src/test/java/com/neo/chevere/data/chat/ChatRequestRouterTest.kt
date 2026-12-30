@@ -244,4 +244,31 @@ class ChatRequestRouterTest {
         assertEquals(RoutingCategory.TASK_REGISTRY, router.classifyRequest("add a task to walk the dog"))
         assertEquals(RoutingCategory.DIRECT_CHAT, router.classifyRequest("hello how are you?"))
     }
+
+    @Test
+    fun classifyCategories_returnsAllMatchingCategoriesForCrossCategoryPrompts() {
+        assertEquals(
+            setOf(RoutingCategory.LIVE_INFORMATION, RoutingCategory.TASK_REGISTRY),
+            router.classifyCategories("Check the weather in Seattle and add buy umbrella to my tasks")
+        )
+        assertEquals(
+            setOf(RoutingCategory.DOCUMENTS, RoutingCategory.TASK_REGISTRY),
+            router.classifyCategories("Search my documents for trip notes and add packing to my tasks")
+        )
+    }
+
+    @Test
+    fun classifyCategories_matchesSavedMcpServerNamesAndCombinesWithOtherCategories() {
+        val savedNames = setOf("GitHub", "Linear")
+
+        assertEquals(
+            setOf(RoutingCategory.MCP),
+            router.classifyCategories("List tools on GitHub", savedNames)
+        )
+        assertEquals(
+            setOf(RoutingCategory.MCP, RoutingCategory.LIVE_INFORMATION),
+            router.classifyCategories("Check the weather in Seattle and check Linear", savedNames)
+        )
+        assertTrue(router.classifyCategories("What can you do?", savedNames).isEmpty())
+    }
 }
